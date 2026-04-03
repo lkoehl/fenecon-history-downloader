@@ -2,10 +2,30 @@ services:
   fenecon-downloader:
     build:
       context: .
-    env_file:
-      - .env
+    environment:
+      FENECON_PORTAL_EMAIL: ${FENECON_PORTAL_EMAIL:-you@example.com}
+      FENECON_PORTAL_PASSWORD: ${FENECON_PORTAL_PASSWORD:-replace-me}
+      FENECON_BASE_URL: ${FENECON_BASE_URL:-https://portal.fenecon.de/login}
+      EXPORT_DIR: /data/exports
+      ARTIFACTS_DIR: /data/artifacts
+      TIMEZONE: ${TIMEZONE:-Europe/Berlin}
+      RUN_TIME: ${RUN_TIME:-04:00}
+      HEADLESS: ${HEADLESS:-true}
+      LOGIN_TIMEOUT_SECONDS: ${LOGIN_TIMEOUT_SECONDS:-45}
+      DOWNLOAD_TIMEOUT_SECONDS: ${DOWNLOAD_TIMEOUT_SECONDS:-60}
+      RETRY_DELAY_SECONDS: ${RETRY_DELAY_SECONDS:-10}
+      FENECON_DEBUG_TRACE: ${FENECON_DEBUG_TRACE:-false}
+      FENECON_EMAIL_SELECTOR: ${FENECON_EMAIL_SELECTOR:-}
+      FENECON_PASSWORD_SELECTOR: ${FENECON_PASSWORD_SELECTOR:-}
+      FENECON_SUBMIT_SELECTOR: ${FENECON_SUBMIT_SELECTOR:-}
+      FENECON_HISTORY_SELECTOR: ${FENECON_HISTORY_SELECTOR:-}
+      FENECON_DAY_SELECTOR: ${FENECON_DAY_SELECTOR:-}
+      FENECON_DATE_TRIGGER_SELECTOR: ${FENECON_DATE_TRIGGER_SELECTOR:-}
+      FENECON_DATE_INPUT_SELECTOR: ${FENECON_DATE_INPUT_SELECTOR:-}
+      FENECON_DATE_APPLY_SELECTOR: ${FENECON_DATE_APPLY_SELECTOR:-}
+      FENECON_DOWNLOAD_SELECTOR: ${FENECON_DOWNLOAD_SELECTOR:-}
     volumes:
-      - ./exports:/data/exports
-      - ./artifacts:/data/artifacts
+      - ${HOST_EXPORT_DIR:-/opt/fems/exports}:/data/exports
+      - ${HOST_ARTIFACTS_DIR:-/opt/fems/artifacts}:/data/artifacts
     command: ["schedule"]
     restart: unless-stopped

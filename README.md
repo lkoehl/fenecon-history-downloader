@@ -144,7 +144,7 @@ Important:
 
 ## Docker Compose
 
-The included Compose file starts the internal scheduler:
+The included Compose file is now set up for Portainer-friendly Git deployments and starts the internal scheduler:
 
 ```bash
 docker compose up -d --build
@@ -153,10 +153,26 @@ docker compose up -d --build
 Current `docker-compose.yml` behavior:
 
 - Builds the image locally
-- Mounts `./exports` to `/data/exports`
-- Mounts `./artifacts` to `/data/artifacts`
+- Uses inline `environment:` values instead of `env_file`
+- Mounts `/opt/fems/exports` to `/data/exports` by default
+- Mounts `/opt/fems/artifacts` to `/data/artifacts` by default
 - Starts the container with `schedule`
 - Restarts automatically unless stopped
+
+You can override the defaults through environment variables when needed:
+
+- `FENECON_PORTAL_EMAIL`
+- `FENECON_PORTAL_PASSWORD`
+- `FENECON_BASE_URL`
+- `TIMEZONE`
+- `RUN_TIME`
+- `HEADLESS`
+- `LOGIN_TIMEOUT_SECONDS`
+- `DOWNLOAD_TIMEOUT_SECONDS`
+- `RETRY_DELAY_SECONDS`
+- `FENECON_DEBUG_TRACE`
+- `HOST_EXPORT_DIR`
+- `HOST_ARTIFACTS_DIR`
 
 Logs:
 
@@ -206,17 +222,45 @@ Notes:
 
 ## Portainer Deployment
 
-The easiest production deployment in Portainer is a Stack.
+The repo is prepared for Portainer Git-based stack deployment.
 
-If the project already exists on the Raspberry Pi at `/opt/fems`, use a stack like this:
+Use these values in Portainer:
+
+- Repository URL: `https://github.com/lkoehl/fenecon-history-downloader.git`
+- Repository reference: `refs/heads/main`
+- Compose path: `docker-compose.yml`
+- Authentication: off for a public repo
+- GitOps updates: off for the first deployment
+
+The compose file already defaults to Raspberry Pi host paths under `/opt/fems`, so you can deploy directly from Git and then override only the environment values you need in Portainer.
+
+Default stack behavior:
+
+- Host exports path: `/opt/fems/exports`
+- Host artifacts path: `/opt/fems/artifacts`
+- Container export path: `/data/exports`
+- Container artifacts path: `/data/artifacts`
+
+Equivalent stack configuration:
 
 ```yaml
 services:
   fenecon-downloader:
-    image: fenecon-history-downloader:latest
-    container_name: fenecon-downloader
-    env_file:
-      - /opt/fems/.env
+    build:
+      context: .
+    environment:
+      FENECON_PORTAL_EMAIL: your@email
+      FENECON_PORTAL_PASSWORD: your_password
+      FENECON_BASE_URL: https://portal.fenecon.de/login
+      EXPORT_DIR: /data/exports
+      ARTIFACTS_DIR: /data/artifacts
+      TIMEZONE: Europe/Berlin
+      RUN_TIME: "04:00"
+      HEADLESS: "true"
+      LOGIN_TIMEOUT_SECONDS: "45"
+      DOWNLOAD_TIMEOUT_SECONDS: "60"
+      RETRY_DELAY_SECONDS: "10"
+      FENECON_DEBUG_TRACE: "false"
     volumes:
       - /opt/fems/exports:/data/exports
       - /opt/fems/artifacts:/data/artifacts
@@ -226,14 +270,13 @@ services:
 
 Recommended host paths on the Raspberry Pi:
 
-- `/opt/fems/.env`
 - `/opt/fems/exports`
 - `/opt/fems/artifacts`
 
 Important for Portainer:
 
 - Use absolute host paths, not `./exports`
-- Build the image on the Raspberry Pi first, or pull it from a registry
+- Set the real portal credentials in Portainer before the first run
 - Keep `/opt/fems/exports` persistent
 
 ## Efficient Session Reuse
