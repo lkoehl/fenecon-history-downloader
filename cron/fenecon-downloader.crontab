@@ -1,0 +1,1 @@
+0 4 * * * cd /opt/fenecon-downloader && docker compose run --rm fenecon-downloader download >> /opt/fenecon-downloader/cron.log 2>&1

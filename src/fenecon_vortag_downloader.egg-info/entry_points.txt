@@ -1,0 +1,3 @@
+[console_scripts]
+convert_exports = fenecon_downloader.export_converter:main
+download_yesterday = fenecon_downloader.cli:main

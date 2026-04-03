@@ -1,0 +1,187 @@
+Metadata-Version: 2.4
+Name: fenecon-vortag-downloader
+Version: 0.1.0
+Summary: Daily downloader for previous-day FENECON portal exports
+Requires-Python: >=3.11
+Description-Content-Type: text/markdown
+Requires-Dist: openpyxl<4.0,>=3.1
+Requires-Dist: playwright<2.0,>=1.52
+
+# FENECON Historien-Downloader
+
+Docker- und Python-basierter Downloader, der fehlende Tagesexporte aus dem FENECON-Portal automatisiert herunterlädt und unverändert auf dem Host speichert.
+
+## Funktionsumfang
+
+- Browser-Automation mit Playwright
+- täglicher Lauf um `04:00`
+- automatischer Catch-up fehlender Tage seit dem letzten erfolgreichen Lauf
+- initialer Backfill aller verfügbaren historischen Tage beim ersten Lauf
+- ein Catch-up-Lauf verwendet nur eine Browser-Session für alle Tage
+- gespeicherte Browser-Session wird nach Möglichkeit zwischen Läufen wiederverwendet
+- Speicherung nach `/data/exports/YYYY/MM`
+- Dateinamenformat `fenecon_export_YYYY-MM-DD_originalname.ext`
+- Abbruch bei Dublette für denselben Zieltag
+- lokaler Zustand in `EXPORT_DIR/.fenecon_state.json`
+- persistierter Browser-Loginzustand in `EXPORT_DIR/.fenecon_browser_state.json`
+- Fehler-Screenshots und optionale Playwright-Traces
+- manueller Nachdownload per `--date YYYY-MM-DD`
+- optionaler interner Scheduler per `schedule`-Subcommand
+- Konvertierung der Excel-Exporte in bereinigte CSV-Dateien
+
+## Voraussetzungen
+
+- Docker
+- gültiger FENECON-Portalzugang ohne MFA
+- ein Account mit genau einem FEMS
+
+## Konfiguration
+
+`.env` aus `.env.example` erzeugen und befüllen:
+
+```bash
+cp .env.example .env
+```
+
+Pflichtvariablen:
+
+- `FENECON_PORTAL_EMAIL`
+- `FENECON_PORTAL_PASSWORD`
+- `FENECON_BASE_URL`
+
+Wichtige Defaults:
+
+- `RUN_TIME=04:00`
+- `TIMEZONE=Europe/Berlin`
+- im Container: `EXPORT_DIR=/data/exports`
+- im Container: `ARTIFACTS_DIR=/data/artifacts`
+- lokal: `EXPORT_DIR=./exports`
+- lokal: `ARTIFACTS_DIR=./artifacts`
+
+Zusätzliche optionale Selektoren:
+
+- `FENECON_EMAIL_SELECTOR`
+- `FENECON_PASSWORD_SELECTOR`
+- `FENECON_SUBMIT_SELECTOR`
+- `FENECON_HISTORY_SELECTOR`
+- `FENECON_DAY_SELECTOR`
+- `FENECON_DATE_TRIGGER_SELECTOR`
+- `FENECON_DATE_INPUT_SELECTOR`
+- `FENECON_DATE_APPLY_SELECTOR`
+- `FENECON_DOWNLOAD_SELECTOR`
+
+Diese Overrides sind für den Fall gedacht, dass das Portal-DOM von den eingebauten Heuristiken abweicht.
+
+## Build und manueller Lauf
+
+```bash
+docker build -t fenecon-vortag-downloader .
+docker run --rm \
+  --env-file .env \
+  -v "$(pwd)/exports:/data/exports" \
+  -v "$(pwd)/artifacts:/data/artifacts" \
+  fenecon-vortag-downloader download
+```
+
+Standardverhalten von `download`:
+
+- lädt alle fehlenden Tage bis einschließlich Vortag nach
+- lädt beim ersten Lauf rückwärts alle verfügbaren historischen Tage
+- stoppt den initialen Backfill automatisch, sobald für einen älteren Tag kein Bericht mehr verfügbar ist
+- verwendet für alle Tage eines Laufs dieselbe Portal-Session und denselben Login
+
+Manueller Nachdownload für einen bestimmten Tag:
+
+```bash
+docker run --rm \
+  --env-file .env \
+  -v "$(pwd)/exports:/data/exports" \
+  -v "$(pwd)/artifacts:/data/artifacts" \
+  fenecon-vortag-downloader download --date 2026-04-02
+```
+
+Interaktives Debugging mit sichtbarem Browser:
+
+```bash
+docker run --rm \
+  --env-file .env \
+  -v "$(pwd)/exports:/data/exports" \
+  -v "$(pwd)/artifacts:/data/artifacts" \
+  fenecon-vortag-downloader download --verbose --headful
+```
+
+Im Container wird `--headful` automatisch über `xvfb-run` gestartet. Ein Host-X-Server ist dafür nicht nötig.
+
+## Docker Compose
+
+`docker-compose.yml` startet standardmäßig den internen Scheduler:
+
+```bash
+docker compose up -d --build
+```
+
+Der interne Scheduler ist bequem für Raspberry Pi oder NAS. Für produktiven Betrieb bleibt Host-Cron der robustere Primärweg.
+
+## Host-Cron um 04:00
+
+Beispiel:
+
+```cron
+0 4 * * * cd /opt/fenecon-downloader && docker compose run --rm fenecon-downloader download >> /opt/fenecon-downloader/cron.log 2>&1
+```
+
+Die gleiche Zeile liegt auch in [cron/fenecon-downloader.crontab](/Users/lkoehl/fems/cron/fenecon-downloader.crontab).
+
+## Lokaler Python-Lauf
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install .
+python -m playwright install chromium
+download_yesterday download
+```
+
+Beim lokalen Lauf ohne gesetzte Pfade schreibt das Skript automatisch nach `./exports` und `./artifacts`.
+
+## CSV-Aufbereitung der Exporte
+
+Die geladenen Excel-Dateien lassen sich zusätzlich in bereinigte CSV-Dateien umwandeln:
+
+```bash
+source .venv/bin/activate
+pip install -e .
+convert_exports exports --output-dir processed_exports
+```
+
+Die Konvertierung erzeugt:
+
+- pro Export eine `__summary.csv` mit Metadaten und Tageswerten in `kWh`
+- pro Export eine `__timeseries.csv` mit der Viertelstunden-Zeitreihe in `W`
+- eine zentrale `processed_exports/daily_overview.csv` mit allen Tageszusammenfassungen
+
+Wichtige Optionen:
+
+- `--overwrite` überschreibt bereits erzeugte CSV-Dateien
+- `--delimiter ","` nutzt statt `;` ein Komma als Trenner
+- als Eingabe funktioniert sowohl ein einzelnes `.xlsx` als auch ein ganzer Ordner
+
+## Catch-up-Logik
+
+- Wenn bereits Exporte vorhanden sind, zieht der Downloader alle fehlenden Tage im bekannten Zeitraum bis zum Vortag nach.
+- Beim ersten Lauf ohne abgeschlossenen Backfill geht der Downloader Tag für Tag rückwärts, bis das Portal für einen älteren Tag keinen Bericht mehr anbietet.
+- Der abgeschlossene Backfill und der älteste verfügbare Tag werden in `EXPORT_DIR/.fenecon_state.json` gespeichert.
+- Der Browser-Loginzustand wird in `EXPORT_DIR/.fenecon_browser_state.json` gespeichert und bei späteren Läufen wiederverwendet, solange das Portal die Session akzeptiert.
+- Wenn der Job einige Tage nicht läuft, werden beim nächsten Start automatisch alle fehlenden Tage nachgeladen.
+
+## Fehlersuche
+
+- Bei Timeout oder Layoutfehler wird ein Screenshot in `ARTIFACTS_DIR` abgelegt.
+- Mit `FENECON_DEBUG_TRACE=true` wird zusätzlich ein Playwright-Trace erzeugt.
+- Wenn die Datumsauswahl oder der Download-Button nicht gefunden werden, zuerst die optionalen Selektor-Overrides setzen.
+
+## Grenzen des MVP
+
+- keine MFA-Unterstützung
+- keine Auswahl zwischen mehreren FEMS
+- keine Benachrichtigungen

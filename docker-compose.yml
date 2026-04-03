@@ -1,0 +1,11 @@
+services:
+  fenecon-downloader:
+    build:
+      context: .
+    env_file:
+      - .env
+    volumes:
+      - ./exports:/data/exports
+      - ./artifacts:/data/artifacts
+    command: ["schedule"]
+    restart: unless-stopped

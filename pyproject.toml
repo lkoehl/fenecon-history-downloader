@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fenecon-vortag-downloader"
+version = "0.1.0"
+description = "Daily downloader for previous-day FENECON portal exports"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "openpyxl>=3.1,<4.0",
+  "playwright>=1.52,<2.0",
+]
+
+[project.scripts]
+download_yesterday = "fenecon_downloader.cli:main"
+convert_exports = "fenecon_downloader.export_converter:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
